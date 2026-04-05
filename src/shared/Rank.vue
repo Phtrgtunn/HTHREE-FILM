@@ -8,7 +8,7 @@
       {{ index + 1 }}
     </span>
     <img
-      :src="trendingMovie.backdrop_path"
+      :src="getImageUrl(trendingMovie.backdrop_path || trendingMovie.thumb_url)"
       :alt="trendingMovie.title || 'Movie Thumbnail'"
       class="w-[55px] h-[70px] object-cover rounded shadow"
       onerror="this.onerror=null;this.src='https://placehold.co/55x70/ccc/fff?text=No+Img';"
@@ -38,28 +38,16 @@
 </template>
 
 <script setup>
-import { defineProps, computed, watch } from 'vue'; 
-import { RouterLink } from 'vue-router'; 
+import { defineProps, computed } from 'vue'; 
+import { RouterLink } from 'vue-router';
+import { getImageUrl } from '@/lib/utils';
 
 const props = defineProps({
   trendingMovie: { type: Object, default: null },
   index: { type: Number, required: true },
 });
 
-// Tính toán số sao dựa trên 'vote_average' từ dữ liệu Supabase
 const stars = computed(() => Math.round(props.trendingMovie?.vote_average / 2 || 0));
-
-// DEBUG LOGS (có thể xóa sau khi xác nhận hiển thị đúng)
-// Thêm watcher để theo dõi prop 'trendingMovie' và log giá trị
-watch(() => props.trendingMovie, (newVal) => {
-  if (newVal) {
-    console.log(`Rank.vue (Index ${props.index}): trendingMovie received:`, newVal);
-    console.log(`Rank.vue (Index ${props.index}): poster_path:`, newVal.backdrop_path); 
-    console.log(`Rank.vue (Index ${props.index}): title:`, newVal.title); 
-  } else {
-    console.log(`Rank.vue (Index ${props.index}): trendingMovie is null.`);
-  }
-}, { immediate: true }); 
 </script>
 
 <style scoped>

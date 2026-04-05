@@ -5,10 +5,10 @@
     class="relative block w-full aspect-[2/3] rounded-md overflow-hidden group transition-transform duration-300 ease-out hover:scale-105"
   >
     <img
-      :src="movie?.backdrop_path"
-      :alt="movie.title || 'Movie Poster'"
+      :src="getImageUrl(movie?.poster_url || movie?.thumb_url || movie?.backdrop_path)"
+      :alt="movie?.title || movie?.name || 'Movie Poster'"
       class="w-full h-full object-cover"
-      onerror="this.onerror=null;this.src='https://placehold.co/400x600/ccc/fff?text=No+Image';"
+      @error="handleImageError"
     />
     <div
       class="absolute bottom-0 left-0 right-0 h-2/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent"
@@ -30,16 +30,16 @@
     <div class="absolute bottom-0 left-0 right-0 p-2.5 sm:p-3 text-white z-10">
       <h3
         class="text-sm sm:text-base font-bold truncate group-hover:whitespace-normal group-hover:text-phim-red transition-colors"
-        :title="movie.title"
+        :title="movie?.title || movie?.name"
       >
-        {{ movie.title }}
+        {{ movie?.title || movie?.name }}
       </h3>
       <p
-        v-if="movie.original_title"
+        v-if="movie?.original_title || movie?.origin_name"
         class="text-xs text-gray-300 truncate group-hover:whitespace-normal"
-        :title="movie.original_title"
+        :title="movie?.original_title || movie?.origin_name"
       >
-        {{ movie.original_title }}
+        {{ movie?.original_title || movie?.origin_name }}
       </p>
     </div>
     <div
@@ -65,31 +65,18 @@
 </template>
 
 <script setup>
-import { defineProps, watch } from 'vue'; 
-import { RouterLink } from 'vue-router'; 
+import { defineProps } from 'vue'; 
+import { RouterLink } from 'vue-router';
+import { getImageUrl } from '@/lib/utils';
 
 const props = defineProps({
-  movie: {
-    type: Object,
-    default: null,
-  },
-  trending: {
-    type: Boolean,
-    default: false,
-  },
+  movie: { type: Object, default: null },
+  trending: { type: Boolean, default: false },
 });
 
-// Watcher này chỉ dùng để debug, có thể xóa sau khi xác nhận hiển thị đúng
-watch(() => props.movie, (newMovie) => {
-  if (newMovie) {
-    console.log('MovieCardRecommended: movie prop received:', newMovie);
-    console.log('MovieCardRecommended: movie.poster_path:', newMovie.backdrop_path);
-    console.log('MovieCardRecommended: movie.title:', newMovie.title); 
-    console.log('MovieCardRecommended: movie.original_title:', newMovie.original_title); 
-  } else {
-    console.log('MovieCardRecommended: movie prop is null or undefined.');
-  }
-}, { immediate: true }); 
+const handleImageError = (e) => {
+  e.target.src = 'https://placehold.co/400x600/1a1a1a/fff?text=No+Image';
+}; 
 </script>
 
 <style scoped>

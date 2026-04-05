@@ -14,6 +14,9 @@ import Contact from '../pages/Contact.vue';
 import Auth from '../pages/Auth.vue';
 import Account from '../pages/Account.vue'; // Import trang Account
 
+import SearchResult from '../pages/SearchResult.vue';
+import ListBaseYear from '../pages/ListBaseYear.vue';
+
 const routes = [
   { path: '/', name: 'Welcome', component: WelcomePage }, // WelcomePage hiển thị đầu tiên
   { path: '/home', name: 'Homepage', component: Homepage }, // Trang chủ thực sự
@@ -37,6 +40,8 @@ const routes = [
     component: ListBaseNational, 
     props: true 
   },
+  { path: '/search', name: 'SearchResult', component: SearchResult },
+  { path: '/nam/:year/page/:pageNumber', name: 'ListBaseYear', component: ListBaseYear, props: true },
   { path: '/contact', name: 'Contact', component: Contact },
   { path: '/auth', name: 'Auth', component: Auth },
   { path: '/account', name: 'Account', component: Account }, // Thêm route cho trang tài khoản

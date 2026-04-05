@@ -124,7 +124,7 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { supabase } from '@/supabaseClient'; 
+import axios from 'axios';
 import FilterBar from '@/shared/FilterBar.vue';
 import MovieCardRecommended from '@/shared/MovieCardRecommended.vue';
 import Rank from '@/shared/Rank.vue';
@@ -164,109 +164,34 @@ const availableYears = computed(() => {
   return years;
 });
 
-// Computed property để lấy tên thể loại từ slug (dùng để lọc trong Supabase)
-const categoryName = computed(() => {
-  if (categoryStore.getAllCategories.length > 0 && selectedCategoryQuery.value) {
-    const category = categoryStore.getAllCategories.find(cat => cat.slug === selectedCategoryQuery.value);
-    return category ? category.name : null;
-  }
-  // Nếu không có selectedCategoryQuery.value nhưng có categorySlug (tức là lọc theo path), sử dụng categorySlug
-  if (categoryStore.getAllCategories.length > 0 && categorySlug.value) {
-    const category = categoryStore.getAllCategories.find(cat => cat.slug === categorySlug.value);
-    return category ? category.name : null;
-  }
-  return null;
-});
 
-// Computed property để lấy tên quốc gia từ slug (dùng để lọc trong Supabase)
-const countryName = computed(() => {
-  if (countryStore.getAllCountries.length > 0 && selectedCountry.value) {
-    const country = countryStore.getAllCountries.find(c => c.slug === selectedCountry.value);
-    return country ? country.name : null;
-  }
-  return null;
-});
-
-// Hàm chính để fetch phim từ Supabase
+// Hàm chính để fetch phim từ phimapi
 const fetchMovies = async () => {
   loading.value = true;
   error.value = null;
   movies.value = [];
-  totalPage.value = 1;
-
-  console.log('ListBaseCategory: Bắt đầu fetchMovies.');
-  console.log('ListBaseCategory: Selected Category Slug (query):', selectedCategoryQuery.value);
-  console.log('ListBaseCategory: Selected Country Slug (query):', selectedCountry.value);
-  console.log('ListBaseCategory: Selected Year (query):', selectedYear.value);
-  console.log('ListBaseCategory: Route Category Slug (path):', categorySlug.value);
-  console.log('ListBaseCategory: Current Page:', currentPage.value);
 
   try {
-    let queryBuilder = supabase.from('movies').select('*', { count: 'exact' });
+    const slug = selectedCategoryQuery.value || categorySlug.value;
+    let url = `https://phimapi.com/v1/api/the-loai/${slug}?page=${currentPage.value}&limit=${MOVIES_PER_PAGE}`;
+    if (selectedYear.value) url += `&year=${selectedYear.value}`;
+    if (selectedCountry.value) url += `&quoc_gia=${selectedCountry.value}`;
 
-    // Lọc theo Thể loại:
-    // Ưu tiên categoryName từ selectedCategoryQuery, sau đó là categorySlug
-    const currentCategoryFilterName = categoryName.value;
-    if (currentCategoryFilterName) {
-      console.log('ListBaseCategory: Áp dụng lọc theo Thể loại:', currentCategoryFilterName);
-      queryBuilder = queryBuilder.contains('genres', [currentCategoryFilterName]);
-    } else if ((categorySlug.value || selectedCategoryQuery.value) && categoryStore.getAllCategories.length > 0) {
-      console.warn(`ListBaseCategory: Không tìm thấy tên thể loại cho slug: '${categorySlug.value || selectedCategoryQuery.value}'. Không áp dụng lọc theo thể loại.`);
-    } else {
-      console.log('ListBaseCategory: Không có slug thể loại hợp lệ hoặc dữ liệu thể loại chưa tải.');
-    }
-
-    // Lọc theo Quốc gia:
-    const currentCountryFilterName = countryName.value;
-    if (currentCountryFilterName) {
-      console.log('ListBaseCategory: Áp dụng lọc theo Quốc gia:', currentCountryFilterName);
-      queryBuilder = queryBuilder.contains('country', [currentCountryFilterName]);
-    } else if (selectedCountry.value && countryStore.getAllCountries.length > 0) {
-      console.warn(`ListBaseCategory: Không tìm thấy tên quốc gia cho slug: '${selectedCountry.value}'. Không áp dụng lọc theo quốc gia.`);
-    } else {
-      console.log('ListBaseCategory: Không có slug quốc gia hợp lệ hoặc dữ liệu quốc gia chưa tải.');
-    }
-
-    // Lọc theo Năm:
-    if (selectedYear.value) {
-      const year = parseInt(selectedYear.value);
-      if (!isNaN(year)) {
-        console.log('ListBaseCategory: Áp dụng lọc theo Năm:', year);
-        queryBuilder = queryBuilder.eq('year', year);
-      }
-    } else {
-      console.log('ListBaseCategory: Không có năm được chọn.');
-    }
-
-    // Thiết lập phân trang
-    const startIndex = (currentPage.value - 1) * MOVIES_PER_PAGE;
-    const endIndex = startIndex + MOVIES_PER_PAGE - 1;
-    queryBuilder = queryBuilder.range(startIndex, endIndex);
-
-    // Sắp xếp theo created_at giảm dần (phim mới nhất)
-    queryBuilder = queryBuilder.order('created_at', { ascending: false });
-
-    // Thực hiện truy vấn và lấy tổng số lượng (count)
-    const { data, count, error: supabaseError } = await queryBuilder;
-
-    if (supabaseError) {
-      throw supabaseError; // Ném lỗi nếu có lỗi từ Supabase
-    }
-
-    movies.value = data || []; // Gán dữ liệu phim vào ref
-    totalPage.value = Math.ceil((count || 0) / MOVIES_PER_PAGE); // Tính tổng số trang
-
-    console.log("ListBaseCategory: Phim đã tải từ Supabase:", movies.value);
-    console.log("ListBaseCategory: Tổng số lượng phim:", count, "Tổng số trang:", totalPage.value);
-
+    const res = await axios.get(url);
+    const data = res.data.data;
+    movies.value = (data?.items || []).map(item => ({
+      ...item,
+      title: item.name,
+      original_title: item.origin_name,
+      backdrop_path: item.thumb_url || item.poster_url || null,
+    }));
+    totalPage.value = Math.ceil((data?.params?.pagination?.totalItems || 0) / MOVIES_PER_PAGE) || 1;
   } catch (err) {
-    console.error('Lỗi khi fetch phim từ Supabase (ListBaseCategory):', err);
     error.value = 'Không thể tải dữ liệu phim. Vui lòng thử lại sau.';
     movies.value = [];
     totalPage.value = 1;
   } finally {
-    loading.value = false; // Luôn tắt loading
-    console.log('ListBaseCategory: Kết thúc fetchMovies. Loading:', loading.value, 'Error:', error.value);
+    loading.value = false;
   }
 };
 

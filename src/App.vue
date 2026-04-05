@@ -1,7 +1,7 @@
 <template>
-  <div class="flex flex-col min-h-screen bg-gray-50">
+  <div class="flex flex-col min-h-screen" :class="isHomepage ? 'bg-black' : 'bg-gray-50'">
     <!-- Navbar luôn hiển thị -->
-    <Navbar class="shadow-md" />
+    <Navbar :class="isHomepage ? 'bg-black/90' : 'shadow-md'" />
 
     <!-- Trạng thái đang kiểm tra đăng nhập -->
     <div
@@ -34,7 +34,7 @@
     </div>
 
     <!-- Nội dung chính -->
-    <main v-else class="flex-grow">
+    <main v-else class="flex-grow pt-16">
       <router-view />
     </main>
 
@@ -46,13 +46,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import Navbar from '@/shared/Navbar.vue';
 import { toast } from 'vue3-toastify';
 
+const route = useRoute();
 const user = ref(undefined);
 const auth = getAuth();
+
+const isHomepage = computed(() => route.path === '/home');
 
 onMounted(() => {
   const timeout = setTimeout(() => {
@@ -76,6 +80,6 @@ onMounted(() => {
 
 <style>
 body {
-  padding-top: 64px; /* Khớp với min-h-[64px] của Navbar */
+  padding-top: 0;
 }
 </style>

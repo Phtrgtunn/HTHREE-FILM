@@ -124,7 +124,7 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { supabase } from '@/supabaseClient'; 
+import axios from 'axios';
 import FilterBar from '@/shared/FilterBar.vue';
 import MovieCardRecommended from '@/shared/MovieCardRecommended.vue';
 import Rank from '@/shared/Rank.vue';
@@ -165,109 +165,34 @@ const availableYears = computed(() => {
   return years;
 });
 
-// Computed property để lấy tên quốc gia từ slug (dùng để lọc trong Supabase)
-const countryName = computed(() => {
-  if (countryStore.getAllCountries.length > 0 && selectedCountryQuery.value) {
-    const country = countryStore.getAllCountries.find(c => c.slug === selectedCountryQuery.value);
-    return country ? country.name : null;
-  }
-  // Nếu không có selectedCountryQuery.value nhưng có countrySlug (tức là lọc theo path), sử dụng countrySlug
-  if (countryStore.getAllCountries.length > 0 && countrySlug.value) {
-    const country = countryStore.getAllCountries.find(c => c.slug === countrySlug.value);
-    return country ? country.name : null;
-  }
-  return null;
-});
 
-// Computed property để lấy tên thể loại từ slug (dùng để lọc trong Supabase)
-const categoryName = computed(() => {
-  if (categoryStore.getAllCategories.length > 0 && selectedCategory.value) {
-    const category = categoryStore.getAllCategories.find(cat => cat.slug === selectedCategory.value);
-    return category ? category.name : null;
-  }
-  return null;
-});
-
-// Hàm chính để fetch phim từ Supabase
+// Hàm chính để fetch phim từ phimapi
 const fetchMovies = async () => {
   loading.value = true;
   error.value = null;
   movies.value = [];
-  totalPage.value = 1;
-
-  console.log('ListBaseCountry: Bắt đầu fetchMovies.');
-  console.log('ListBaseCountry: Selected Category Slug (query):', selectedCategory.value);
-  console.log('ListBaseCountry: Selected Country Slug (query):', selectedCountryQuery.value);
-  console.log('ListBaseCountry: Selected Year (query):', selectedYear.value);
-  console.log('ListBaseCountry: Route Country Slug (path):', countrySlug.value);
-  console.log('ListBaseCountry: Current Page:', currentPage.value);
-
 
   try {
-    let queryBuilder = supabase.from('movies').select('*', { count: 'exact' });
+    const slug = selectedCountryQuery.value || countrySlug.value;
+    let url = `https://phimapi.com/v1/api/quoc-gia/${slug}?page=${currentPage.value}&limit=${MOVIES_PER_PAGE}`;
+    if (selectedYear.value) url += `&year=${selectedYear.value}`;
+    if (selectedCategory.value) url += `&the_loai=${selectedCategory.value}`;
 
-    // Lọc theo Quốc gia:
-    const currentCountryFilterName = countryName.value;
-    if (currentCountryFilterName) {
-      console.log('ListBaseCountry: Áp dụng lọc theo Quốc gia:', currentCountryFilterName);
-      queryBuilder = queryBuilder.contains('country', [currentCountryFilterName]);
-    } else if ((countrySlug.value || selectedCountryQuery.value) && countryStore.getAllCountries.length > 0) {
-      console.warn(`ListBaseCountry: Không tìm thấy tên quốc gia cho slug: '${countrySlug.value || selectedCountryQuery.value}'. Không áp dụng lọc theo quốc gia.`);
-    } else {
-      console.log('ListBaseCountry: Không có slug quốc gia hợp lệ hoặc dữ liệu quốc gia chưa tải.');
-    }
-
-    // Lọc theo Thể loại:
-    const currentCategoryFilterName = categoryName.value;
-    if (currentCategoryFilterName) {
-      console.log('ListBaseCountry: Áp dụng lọc theo Thể loại:', currentCategoryFilterName);
-      queryBuilder = queryBuilder.contains('genres', [currentCategoryFilterName]);
-    } else if (selectedCategory.value && categoryStore.getAllCategories.length > 0) {
-      console.warn(`ListBaseCountry: Không tìm thấy tên thể loại cho slug: '${selectedCategory.value}'. Không áp dụng lọc theo thể loại.`);
-    } else {
-      console.log('ListBaseCountry: Không có slug thể loại hợp lệ hoặc dữ liệu thể loại chưa tải.');
-    }
-
-    // Lọc theo Năm:
-    if (selectedYear.value) {
-      const year = parseInt(selectedYear.value);
-      if (!isNaN(year)) {
-        console.log('ListBaseCountry: Áp dụng lọc theo Năm:', year);
-        queryBuilder = queryBuilder.eq('year', year);
-      }
-    } else {
-      console.log('ListBaseCountry: Không có năm được chọn.');
-    }
-
-    // Thiết lập phân trang
-    const startIndex = (currentPage.value - 1) * MOVIES_PER_PAGE;
-    const endIndex = startIndex + MOVIES_PER_PAGE - 1;
-    queryBuilder = queryBuilder.range(startIndex, endIndex);
-    
-    // Sắp xếp theo created_at giảm dần (phim mới nhất)
-    queryBuilder = queryBuilder.order('created_at', { ascending: false });
-
-    // Thực hiện truy vấn và lấy tổng số lượng (count)
-    const { data, count, error: supabaseError } = await queryBuilder;
-
-    if (supabaseError) {
-      throw supabaseError;
-    }
-
-    movies.value = data || [];
-    totalPage.value = Math.ceil((count || 0) / MOVIES_PER_PAGE);
-
-    console.log("ListBaseCountry: Phim đã tải từ Supabase:", movies.value);
-    console.log("ListBaseCountry: Tổng số lượng phim:", count, "Tổng số trang:", totalPage.value);
-
+    const res = await axios.get(url);
+    const data = res.data.data;
+    movies.value = (data?.items || []).map(item => ({
+      ...item,
+      title: item.name,
+      original_title: item.origin_name,
+      backdrop_path: item.thumb_url || item.poster_url || null,
+    }));
+    totalPage.value = Math.ceil((data?.params?.pagination?.totalItems || 0) / MOVIES_PER_PAGE) || 1;
   } catch (err) {
-    console.error('Lỗi khi fetch phim từ Supabase (ListBaseCountry):', err);
     error.value = 'Không thể tải dữ liệu phim. Vui lòng thử lại sau.';
     movies.value = [];
     totalPage.value = 1;
   } finally {
     loading.value = false;
-    console.log('ListBaseCountry: Kết thúc fetchMovies. Loading:', loading.value, 'Error:', error.value);
   }
 };
 

@@ -1,65 +1,67 @@
 import { defineStore } from 'pinia';
-import { supabase } from '../../supabaseClient'; // Đảm bảo đường dẫn này đúng với vị trí của file supabaseClient.js của bạn so với file này (src/stores/RecommendedMovies/recommendedMovies.js -> src/supabaseClient.js)
+import axios from 'axios';
 
-// Định nghĩa Pinia store cho Recommended Movies
-// Tên store là 'recommendedMovies'
+const enrichWithTmdb = async (item) => {
+  try {
+    const detail = await axios.get(`https://phimapi.com/phim/${item.slug}`);
+    const movie = detail.data.movie;
+    if (!movie?.tmdb_id) return item;
+    const tmdbType = movie.type === 'single' ? 'movie' : 'tv';
+    const tmdbRes = await axios.get(`https://phimapi.com/tmdb/${tmdbType}/${movie.tmdb_id}`);
+    const tmdb = tmdbRes.data;
+    return {
+      ...item,
+      backdrop_path: tmdb?.backdrop_path
+        ? `https://image.tmdb.org/t/p/original${tmdb.backdrop_path}`
+        : (item.thumb_url || item.poster_url || null),
+      poster_path: tmdb?.poster_path
+        ? `https://image.tmdb.org/t/p/w500${tmdb.poster_path}`
+        : (item.thumb_url || item.poster_url || null),
+      overview: tmdb?.overview || movie.content || '',
+      vote_average: tmdb?.vote_average || 7,
+    };
+  } catch (_) {
+    return item;
+  }
+};
+
 export const useRecommendedMoviesStore = defineStore('recommendedMovies', {
-  // State: dữ liệu của store
   state: () => ({
-    recommended: [], // Mảng chứa danh sách phim đề cử
-    loading: false,  // Trạng thái loading
-    error: null      // Thông báo lỗi
+    recommended: [],
+    loading: false,
+    error: null
   }),
-
-  // Actions: các phương thức để thay đổi state hoặc thực hiện các thao tác bất đồng bộ
   actions: {
-    // Action để lấy danh sách phim đề cử từ Supabase
     async getRecommendedMovies() {
       this.loading = true;
-      this.error = null; // Reset lỗi
-
+      this.error = null;
       try {
-        // Truy vấn phim có điểm đánh giá trung bình cao nhất từ bảng 'movies'
-        // ĐÃ SỬA: Tăng giới hạn lên 25 để lấy nhiều phim hơn
-        const { data, error } = await supabase
-          .from('movies')
-          .select('*') 
-          .order('vote_average', { ascending: false }) // Sắp xếp từ điểm cao nhất
-          .limit(25); // GIỚI HẠN MỚI: 25 phim
+        const res = await axios.get('https://phimapi.com/v1/api/danh-sach/phim-bo?page=1&sort_field=_id&sort_type=desc&limit=25');
+        const items = (res.data.data?.items || []).map(item => ({
+          ...item,
+          title: item.name,
+          original_title: item.origin_name,
+          backdrop_path: item.thumb_url || item.poster_url || null,
+          vote_average: 7,
+        }));
 
-        if (error) {
-          throw error; 
-        }
-        
-        this.recommended = data || []; 
-        console.log("Pinia Store 'recommendedMovies': Phim đề cử đã tải từ Supabase:", this.recommended);
+        this.recommended = items;
 
-      } catch (error) {
-        console.error("Lỗi khi lấy phim đề cử từ Supabase (Pinia Store):", error);
-        this.error = error.message;
+        // Enrich top 5 với TMDB backdrop cho Hero Banner
+        const top5 = await Promise.all(items.slice(0, 5).map(enrichWithTmdb));
+        this.recommended = [...top5, ...items.slice(5)];
+      } catch (err) {
+        this.error = err.message;
       } finally {
-        this.loading = false; 
+        this.loading = false;
       }
     },
-
-    // Action này là tùy chọn, chỉ dùng nếu bạn muốn đặt dữ liệu thủ công
     setRecommendedMovies(movies) {
+      this.recommended = movies;
       this.loading = false;
       this.error = null;
-      this.recommended = movies;
-      console.log("Pinia Store 'recommendedMovies': Dữ liệu phim đề cử đã được đặt thủ công:", this.recommended);
     },
-
-    setLoading(isLoading) {
-      this.loading = isLoading;
-    },
-
-    setError(errorMessage) {
-      this.error = errorMessage;
-    }
   },
-
-  // Getters: các phương thức để truy cập dữ liệu state đã được tính toán hoặc lọc
   getters: {
     getRecommended: (state) => state.recommended,
     getLoading: (state) => state.loading,

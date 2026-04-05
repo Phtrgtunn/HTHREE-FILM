@@ -1,10 +1,35 @@
 <template>
   <div class="px-4 py-8 w-[1200px] mx-auto">
-    <!-- Pass dynamic basePath and baseSlug to FilterBar based on current route -->
     <FilterBar 
       :basePath="currentBasePath" 
-      :baseSlug="currentBaseSlug" 
+      :baseSlug="currentBaseSlug"
+      :allCategories="categoryStore.getAllCategories"
+      :allCountries="countryStore.getAllCountries"
+      :availableYears="availableYears"
+      v-model:selectedCategory="selectedCategoryQuery"
+      v-model:selectedCountry="selectedCountryQuery"
+      v-model:selectedYear="selectedYearQuery"
     />
+
+    <!-- Sort Controls -->
+    <div class="flex flex-wrap gap-3 mt-4 mb-2 items-center text-sm text-gray-300">
+      <span class="font-medium">Sắp xếp:</span>
+      <select v-model="sortField" @change="fetchMovies" class="bg-gray-700 text-white rounded px-3 py-1.5 cursor-pointer">
+        <option value="modified.time">Mới cập nhật</option>
+        <option value="_id">Mới thêm</option>
+        <option value="year">Năm</option>
+      </select>
+      <select v-model="sortType" @change="fetchMovies" class="bg-gray-700 text-white rounded px-3 py-1.5 cursor-pointer">
+        <option value="desc">Giảm dần</option>
+        <option value="asc">Tăng dần</option>
+      </select>
+      <select v-model="sortLang" @change="fetchMovies" class="bg-gray-700 text-white rounded px-3 py-1.5 cursor-pointer">
+        <option value="">Tất cả ngôn ngữ</option>
+        <option value="vietsub">Vietsub</option>
+        <option value="thuyet-minh">Thuyết minh</option>
+        <option value="long-tieng">Lồng tiếng</option>
+      </select>
+    </div>
 
     <div class="w-full flex gap-6 mt-4">
       <div class="grid grid-cols-4 gap-4 flex-[4]">
@@ -83,11 +108,11 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import axios from 'axios';
 import FilterBar from '@/shared/FilterBar.vue';
 import MovieCardRecommended from '@/shared/MovieCardRecommended.vue';
 import Rank from '@/shared/Rank.vue';
 import { useRecommendedMoviesStore } from '@/stores/RecommendedMovies/recommendedMovies.js';
-import { supabase } from '@/supabaseClient';
 import { useCategoryStore } from '@/stores/Category/category';
 import { useCountryStore } from '@/stores/Country/country';
 
@@ -103,133 +128,53 @@ const countryStore = useCountryStore();
 // State reactive cho danh sách phim và tổng số trang
 const movies = ref([]);
 const totalPage = ref(1);
-const itemsPerPage = 20; // Số lượng phim trên mỗi trang
+const itemsPerPage = 20;
 
-// Refs để lưu trữ các tham số từ route và query
-const typeParam = ref(''); // Ví dụ: 'phim-bo' từ /list/:type
-const categorySlugParam = ref(''); // Ví dụ: 'hanh-dong' từ /category/:categorySlug
-const countrySlugParam = ref(''); // Ví dụ: 'an-do' từ /country/:countrySlug
+// Refs từ route
+const typeParam = ref('');
 const currentPage = ref(1);
-
-// Refs cho các query parameters (được sử dụng cho việc lọc thêm)
 const selectedCategoryQuery = ref('');
 const selectedCountryQuery = ref('');
 const selectedYearQuery = ref('');
+const sortField = ref('modified.time');
+const sortType = ref('desc');
+const sortLang = ref('');
 
 // Computed properties cho FilterBar props
-const currentBasePath = computed(() => {
-  if (route.name === 'ListBaseCategory') return 'category';
-  if (route.name === 'ListBaseCountry') return 'country';
-  return 'list'; // Mặc định hoặc cho ListBaseType
-});
+const currentBasePath = computed(() => 'list');
+const currentBaseSlug = computed(() => typeParam.value);
 
-const currentBaseSlug = computed(() => {
-  if (route.name === 'ListBaseCategory') return categorySlugParam.value;
-  if (route.name === 'ListBaseCountry') return countrySlugParam.value;
-  return typeParam.value; // Mặc định hoặc cho ListBaseType
+const availableYears = computed(() => {
+  const y = new Date().getFullYear();
+  return Array.from({ length: 21 }, (_, i) => y - i);
 });
 
 
-// Hàm fetch phim từ Supabase
+// Hàm fetch phim từ phimapi với đầy đủ params
 const fetchMovies = async () => {
-  console.log("--- Bắt đầu fetchMovies ---");
-  console.log("Route Name:", route.name);
-  console.log("Route Params:", route.params);
-  console.log("Route Query:", route.query);
-  console.log("Type Param (từ route.params.type):", typeParam.value);
-  console.log("Category Slug Param (từ route.params.categorySlug):", categorySlugParam.value);
-  console.log("Country Slug Param (từ route.params.countrySlug):", countrySlugParam.value);
-  console.log("Selected Category Query (từ route.query.category):", selectedCategoryQuery.value);
-  console.log("Selected Country Query (từ route.query.country):", selectedCountryQuery.value);
-  console.log("Selected Year Query (từ route.query.year):", selectedYearQuery.value);
-
-
   try {
-    let query = supabase.from('movies').select('*', { count: 'exact' });
+    const params = new URLSearchParams({
+      page: currentPage.value,
+      limit: itemsPerPage,
+      sort_field: sortField.value,
+      sort_type: sortType.value,
+    });
+    if (sortLang.value) params.append('sort_lang', sortLang.value);
+    if (selectedCategoryQuery.value) params.append('category', selectedCategoryQuery.value);
+    if (selectedCountryQuery.value) params.append('country', selectedCountryQuery.value);
+    if (selectedYearQuery.value) params.append('year', selectedYearQuery.value);
 
-    // Xác định bộ lọc chính từ các tham số của route
-    if (route.name === 'ListBaseType' && typeParam.value) { 
-      // VÍ DỤ: /list/phim-bo/page/1
-      query = query.eq('type', typeParam.value); 
-      console.log(`Lọc chính theo type: ${typeParam.value}`);
-    } else if (route.name === 'ListBaseCategory' && categorySlugParam.value) { 
-      // VÍ DỤ: /category/hanh-dong/page/1
-      // Lấy tên thể loại từ slug để lọc trong cột mảng `genres`
-      const categoryName = categoryStore.getAllCategories?.find(c => c.slug === categorySlugParam.value)?.name;
-      if (categoryName) {
-        query = query.contains('genres', [categoryName]); 
-        console.log(`Lọc chính theo thể loại (tên): ${categoryName}`);
-      } else {
-        console.warn(`Không tìm thấy tên thể loại cho slug: ${categorySlugParam.value}`);
-      }
-    } else if (route.name === 'ListBaseCountry' && countrySlugParam.value) { 
-      // VÍ DỤ: /country/an-do/page/1
-      // Lấy tên quốc gia từ slug để lọc trong cột mảng `country`
-      const countryName = countryStore.getAllCountries?.find(c => c.slug === countrySlugParam.value)?.name;
-      if (countryName) {
-        query = query.contains('country', [countryName]); 
-        console.log(`Lọc chính theo quốc gia (tên): ${countryName}`);
-      } else {
-        console.warn(`Không tìm thấy tên quốc gia cho slug: ${countrySlugParam.value}`);
-      }
-    }
-
-    // Áp dụng các bộ lọc bổ sung từ query parameters
-    // Đảm bảo không áp dụng lại bộ lọc chính nếu nó đã được xử lý từ params
-    if (selectedCategoryQuery.value && route.name !== 'ListBaseCategory') {
-      const categoryName = categoryStore.getAllCategories?.find(c => c.slug === selectedCategoryQuery.value)?.name;
-      if (categoryName) {
-        query = query.contains('genres', [categoryName]);
-        console.log(`Lọc phụ theo thể loại (tên): ${categoryName}`);
-      } else {
-        console.warn(`Không tìm thấy tên thể loại cho query slug: ${selectedCategoryQuery.value}`);
-      }
-    }
-    if (selectedCountryQuery.value && route.name !== 'ListBaseCountry') {
-      const countryName = countryStore.getAllCountries?.find(c => c.slug === selectedCountryQuery.value)?.name;
-      if (countryName) {
-        query = query.contains('country', [countryName]);
-        console.log(`Lọc phụ theo quốc gia (tên): ${countryName}`);
-      } else {
-        console.warn(`Không tìm thấy tên quốc gia cho query slug: ${selectedCountryQuery.value}`);
-      }
-    }
-    if (selectedYearQuery.value) {
-      query = query.eq('year', parseInt(selectedYearQuery.value));
-      console.log(`Lọc phụ theo năm: ${selectedYearQuery.value}`);
-    }
-
-    // Tính toán offset và limit cho phân trang
-    const startIndex = (currentPage.value - 1) * itemsPerPage;
-    const endIndex = startIndex + itemsPerPage - 1;
-    query = query.range(startIndex, endIndex);
-
-    // Sắp xếp theo created_at giảm dần (phim mới nhất)
-    query = query.order('created_at', { ascending: false });
-
-    // --- LOG SUPABASE QUERY TRƯỚC KHI THỰC THI ---
-    console.log("Supabase Query Object (before execution):", query);
-
-    const { data, error, count } = await query;
-
-    console.log("Supabase Response Data:", data);
-    console.log("Supabase Response Error:", error);
-    console.log("Supabase Response Count:", count);
-
-    if (error) {
-      console.error('Lỗi khi fetch phim từ Supabase:', error);
-      movies.value = [];
-      totalPage.value = 1;
-      return;
-    }
-
-    movies.value = data || [];
-    totalPage.value = Math.ceil(count / itemsPerPage) || 1;
-    console.log(`Tổng số trang: ${totalPage.value}`);
-    console.log("--- Kết thúc fetchMovies ---");
-
-  } catch (error) {
-    console.error('Lỗi khi fetch phim:', error);
+    const res = await axios.get(`https://phimapi.com/v1/api/danh-sach/${typeParam.value}?${params}`);
+    const data = res.data.data;
+    movies.value = (data?.items || []).map(item => ({
+      ...item,
+      title: item.name,
+      original_title: item.origin_name,
+      backdrop_path: item.thumb_url || item.poster_url || null,
+    }));
+    totalPage.value = Math.ceil((data?.params?.pagination?.totalItems || 0) / itemsPerPage) || 1;
+  } catch (err) {
+    console.error('Lỗi khi fetch phim:', err);
     movies.value = [];
     totalPage.value = 1;
   }
@@ -238,43 +183,27 @@ const fetchMovies = async () => {
 // Theo dõi sự thay đổi của toàn bộ route (params và query)
 watch(
   () => route,
-  async (newRoute) => { // Make watcher async to await store data
+  async (newRoute) => {
     currentPage.value = parseInt(newRoute.params.pageNumber) || 1;
-
-    // Trích xuất các slug chính từ route.params dựa trên tên route
     typeParam.value = newRoute.params.type || '';
-    categorySlugParam.value = newRoute.params.categorySlug || '';
-    countrySlugParam.value = newRoute.params.countrySlug || '';
-
-    // Trích xuất các bộ lọc phụ từ route.query
     selectedCategoryQuery.value = newRoute.query.category || '';
     selectedCountryQuery.value = newRoute.query.country || '';
     selectedYearQuery.value = newRoute.query.year || '';
-
-    // Đảm bảo stores đã tải dữ liệu trước khi fetchMovies được gọi
-    // Điều này quan trọng vì fetchMovies cần categoryStore.getAllCategories và countryStore.getAllCountries
-    // Nếu dữ liệu store chưa có, fetchMovies có thể không tìm thấy tên category/country từ slug.
-    await categoryStore.getCategory(); 
-    await countryStore.getCountry(); 
-
-    // Gọi lại hàm fetchMovies khi route thay đổi
+    sortField.value = newRoute.query.sort_field || 'modified.time';
+    sortType.value = newRoute.query.sort_type || 'desc';
+    sortLang.value = newRoute.query.sort_lang || '';
     fetchMovies();
   },
-  { deep: true, immediate: true } 
+  { deep: true, immediate: true }
 );
 
 // Khi component mount, gọi action lấy phim đề cử và dữ liệu category/country stores
 onMounted(async () => {
-  // onMounted này sẽ chỉ chạy một lần. Watcher sẽ xử lý việc fetchMovies khi route thay đổi.
-  // Chúng ta vẫn cần đảm bảo Pinia stores được tải ban đầu ở đây để chúng sẵn sàng
-  // cho watcher (nếu watcher chạy ngay lập tức).
-  await recommendedMoviesStore.getRecommendedMovies();
-  // categoryStore.getCategory() và countryStore.getCountry() cũng được gọi trong watcher
-  // với { immediate: true }, nên có thể không cần gọi lại ở đây. 
-  // Tuy nhiên, việc gọi ở đây đảm bảo chúng có sẵn sớm nhất có thể.
-  // Nếu có lỗi, watcher sẽ bắt.
-  // await categoryStore.getCategory(); 
-  // await countryStore.getCountry(); 
+  await Promise.all([
+    recommendedMoviesStore.getRecommendedMovies(),
+    categoryStore.getCategory(),
+    countryStore.getCountry(),
+  ]);
 });
 
 // Hàm xử lý khi người dùng đổi trang

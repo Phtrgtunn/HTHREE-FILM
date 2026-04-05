@@ -116,19 +116,18 @@
         </div>
       </div>
 
-      <!-- Episode List (Only show if movie is a series) -->
-      <div v-if="movieData.type === 'series' && movieData.episode_total && movieData.episode_total > 0" class="bg-gray-800 p-4 rounded-lg shadow-lg">
+      <!-- Episode List -->
+      <div v-if="episodes.length > 0" class="bg-gray-800 p-4 rounded-lg shadow-lg">
         <h2 class="text-xl font-semibold text-yellow-400 mb-4">DANH SÁCH TẬP PHIM</h2>
-        <div class="flex gap-2 overflow-x-auto scrollbar-thin scrollbar-thumb-yellow-500 scrollbar-track-gray-700 pb-2">
+        <div class="flex flex-wrap gap-2 max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-yellow-500 scrollbar-track-gray-700 pb-2">
           <button
-            v-for="(epNum, index) in parseInt(movieData.episode_total)"
-            :key="index"
-            @click="navigateToEpisode(epNum)"
-            :class="{ 'bg-yellow-500 text-black': epNum === parseInt(movieData.episode_current), 'bg-gray-700 hover:bg-gray-600': epNum !== parseInt(movieData.episode_current) }"
+            v-for="ep in episodes"
+            :key="ep.slug"
+            @click="navigateToEpisode(ep.name)"
+            :class="{ 'bg-yellow-500 text-black': ep.name === route.params.tap, 'bg-gray-700 hover:bg-gray-600': ep.name !== route.params.tap }"
             class="px-3 py-1 rounded-full font-semibold whitespace-nowrap transition-colors"
-            aria-label="`Xem tập ${epNum}`"
           >
-            Tập {{ epNum }}
+            {{ ep.name }}
           </button>
         </div>
       </div>
@@ -179,7 +178,7 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { supabase } from '../supabaseClient'; 
+import axios from 'axios';
 import MovieCardRecommended from '@/shared/MovieCardRecommended.vue'; 
 
 // Khởi tạo router và route
@@ -193,7 +192,8 @@ const error = ref(null);
 const isTrailerDialogOpen = ref(false);
 const filmSlug = ref(route.params.filmName); 
 const relatedMovies = ref([]); 
-const loadingRelated = ref(false); 
+const loadingRelated = ref(false);
+const episodes = ref([]);
 
 // Chuyển YouTube URL sang embed
 const convertYoutubeUrlToEmbed = (url) => {
@@ -205,80 +205,78 @@ const convertYoutubeUrlToEmbed = (url) => {
 // URL embed cho trailer
 const embedUrl = ref(null);
 
-// Fetch chi tiết phim từ Supabase
+// Fetch chi tiết phim từ phimapi
 const fetchMovieDetail = async () => {
   loading.value = true;
   error.value = null;
-  movieData.value = null; 
-  console.log('moviedetail.vue: Bắt đầu fetchMovieDetail. filmSlug:', filmSlug.value);
+  movieData.value = null;
 
   try {
     if (!filmSlug.value) {
-      console.warn('moviedetail.vue: filmSlug không có giá trị, không thể fetch.');
       error.value = 'URL phim không hợp lệ.';
-      loading.value = false;
+      return;
+    }
+    const res = await axios.get(`https://phimapi.com/phim/${filmSlug.value}`);
+    const movie = res.data.movie;
+    if (!movie) {
+      error.value = 'Không tìm thấy thông tin phim.';
       return;
     }
 
-    const { data, error: supabaseError } = await supabase
-      .from('movies')
-      .select('*')
-      .eq('slug', filmSlug.value) 
-      .single(); 
+    // Gọi TMDB song song nếu có tmdb_id
+    let tmdb = null;
+    if (movie.tmdb_id) {
+      const tmdbType = movie.type === 'single' ? 'movie' : 'tv';
+      try {
+        const tmdbRes = await axios.get(`https://phimapi.com/tmdb/${tmdbType}/${movie.tmdb_id}`);
+        tmdb = tmdbRes.data;
+      } catch (_) {}
+    }
 
-    console.log('moviedetail.vue: Supabase response data:', data);
-    console.log('moviedetail.vue: Supabase response error:', supabaseError);
-
-    if (supabaseError) {
-      if (supabaseError.code === 'PGRST116') { 
-        error.value = 'Không tìm thấy thông tin phim với slug này.';
-        console.error('moviedetail.vue: Lỗi Supabase - Không tìm thấy phim:', filmSlug.value);
-      } else {
-        error.value = `Lỗi Supabase: ${supabaseError.message}`;
-        console.error('moviedetail.vue: Lỗi Supabase khác:', supabaseError);
-      }
-    } else if (data) {
-      movieData.value = data;
-      embedUrl.value = convertYoutubeUrlToEmbed(movieData.value.trailer_url);
-      console.log('moviedetail.vue: Đã tải thành công dữ liệu phim:', movieData.value);
-      // Gọi hàm fetch phim liên quan sau khi có movieData và genres
-      if (movieData.value.genres && movieData.value.genres.length > 0) {
-        fetchRelatedMovies(movieData.value.genres, movieData.value.id);
-      }
-    } else {
-      error.value = 'Không tìm thấy thông tin phim.'; 
-      console.warn('moviedetail.vue: Không tìm thấy dữ liệu phim, data là null.');
+    movieData.value = {
+      ...movie,
+      title: movie.name,
+      original_title: movie.origin_name,
+      poster_path: tmdb?.poster_path
+        ? `https://image.tmdb.org/t/p/w500${tmdb.poster_path}`
+        : (movie.thumb_url || movie.poster_url || null),
+      backdrop_path: tmdb?.backdrop_path
+        ? `https://image.tmdb.org/t/p/original${tmdb.backdrop_path}`
+        : (movie.thumb_url || movie.poster_url || null),
+      genres: (movie.category || []).map(c => c.name),
+      country: (movie.country || []).map(c => c.name),
+      overview: tmdb?.overview || movie.content,
+      vote_average: tmdb?.vote_average || 7,
+    };
+    episodes.value = res.data.episodes?.[0]?.server_data || [];
+    embedUrl.value = convertYoutubeUrlToEmbed(movie.trailer_url);
+    if (movie.category?.length > 0) {
+      fetchRelatedMovies(movie.category[0].slug);
     }
   } catch (err) {
-    console.error('moviedetail.vue: Lỗi không xác định khi fetch chi tiết phim:', err);
     error.value = 'Không thể tải thông tin phim. Vui lòng thử lại sau.';
   } finally {
     loading.value = false;
-    console.log('moviedetail.vue: Kết thúc fetchMovieDetail. Loading:', loading.value, 'Error:', error.value);
   }
 };
 
 // Fetch phim liên quan
-const fetchRelatedMovies = async (genres, currentMovieId) => {
+const fetchRelatedMovies = async (categorySlug) => {
   loadingRelated.value = true;
   relatedMovies.value = [];
   try {
-    const { data, error: supabaseError } = await supabase
-      .from('movies')
-      .select('*')
-      .overlaps('genres', genres) 
-      .not('id', 'eq', currentMovieId) 
-      .order('vote_average', { ascending: false }) 
-      .limit(4); 
-
-    if (supabaseError) {
-      console.error('Lỗi khi fetch phim liên quan:', supabaseError);
-    } else {
-      relatedMovies.value = data || [];
-      console.log('moviedetail.vue: Phim liên quan đã tải:', relatedMovies.value);
-    }
+    const res = await axios.get(`https://phimapi.com/v1/api/the-loai/${categorySlug}?page=1&limit=4`);
+    relatedMovies.value = (res.data.data?.items || [])
+      .filter(item => item.slug !== filmSlug.value)
+      .slice(0, 4)
+      .map(item => ({
+        ...item,
+        title: item.name,
+        original_title: item.origin_name,
+        backdrop_path: item.thumb_url || item.poster_url || null,
+      }));
   } catch (err) {
-    console.error('Lỗi không xác định khi fetch phim liên quan:', err);
+    console.error('Lỗi khi fetch phim liên quan:', err);
   } finally {
     loadingRelated.value = false;
   }
@@ -301,9 +299,9 @@ watch(
 // Xử lý nút "Xem phim"
 const handleWatch = () => {
   if (!movieData.value) return;
-  const defaultEpisode = movieData.value.type === 'single' ? 'full' : (movieData.value.episode_current || '1');
-  
-  router.push(`/film/${movieData.value.slug}/tap/${encodeURIComponent(defaultEpisode)}`);
+  const firstEp = episodes.value?.[0];
+  const epName = firstEp?.name || (movieData.value.type === 'single' ? 'full' : '1');
+  router.push(`/film/${movieData.value.slug}/tap/${encodeURIComponent(epName)}`);
 };
 
 // Điều hướng đến tập phim cụ thể

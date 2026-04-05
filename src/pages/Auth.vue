@@ -1,5 +1,5 @@
 <template>
-<div class="fixed inset-0 bg-[url('https://wallpapers.com/images/hd/netflix-background-gs7hjuwvv2g0e9fj.jpg')] bg-cover bg-center z-50 flex items-center justify-center overflow-auto">
+<div class="fixed inset-0 bg-gray-900 bg-cover bg-center z-50 flex items-center justify-center overflow-auto">
     <div class="absolute inset-0 bg-black/50 backdrop-blur-sm z-0"></div>
     <div class="relative z-10 w-full max-w-md p-6">
       <div class="bg-white/10 backdrop-blur-xl rounded-3xl shadow-2xl p-8 border border-white/10 transition-all duration-300 hover:shadow-[0_0_30px_rgba(59,130,246,0.3)]">
@@ -207,6 +207,8 @@ const getErrorMessage = (code) => {
 </script>
 
 <style scoped>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
 /* Fade transition for error message */
 .fade-enter-active,
 .fade-leave-active {
@@ -218,7 +220,6 @@ const getErrorMessage = (code) => {
 }
 
 /* Custom font */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
 :deep(*) {
   font-family: 'Inter', sans-serif;
 }

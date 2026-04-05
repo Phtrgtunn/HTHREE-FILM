@@ -68,6 +68,12 @@
               <span class="absolute bottom-0 left-0 w-full h-0.5 bg-orange-400 scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"></span>
             </router-link>
           </li>
+          <li>
+            <router-link :to="`/nam/${currentYear}/page/1`" class="relative px-3 py-2 hover:text-orange-400 transition-all duration-300 ease-out group">
+              Năm {{ currentYear }}
+              <span class="absolute bottom-0 left-0 w-full h-0.5 bg-orange-400 scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-out"></span>
+            </router-link>
+          </li>
         </ul>
 
         <!-- Tìm kiếm và Tài khoản -->
@@ -116,12 +122,10 @@
                 @click="clearSearch"
               >
                 <img
-                  v-if="movie.thumb_url"
-                  :src="movie.thumb_url"
+                  :src="getImageUrl(movie.poster_url || movie.thumb_url)"
                   alt="Poster phim"
                   class="w-10 h-14 object-cover rounded-md"
                 />
-                <img v-else src="https://placehold.co/40x40/ccc/fff?text=No+Img" alt="Placeholder" class="w-10 h-14 object-cover rounded-md"/>
                 <div>
                   <p class="font-medium">{{ movie.name }}</p>
                   <p class="text-xs text-gray-400">
@@ -341,6 +345,7 @@ import { useMovieStore } from '@/stores/Movie/movie.js';
 import { getAuth, onAuthStateChanged, signOut, updateProfile } from 'firebase/auth';
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { debounce } from 'lodash';
+import { getImageUrl } from '@/lib/utils';
 
 // Router
 const router = useRouter();
@@ -361,7 +366,8 @@ const isCountryDropdownOpenDesktop = ref(false);
 const isUserDropdownOpenDesktop = ref(false);
 
 const searchQuery = ref('');
-const user = ref(null); // Firebase user object
+const user = ref(null);
+const currentYear = new Date().getFullYear();
 
 // Template Refs for desktop dropdowns and search container
 const categoryDropdownRef = ref(null);
@@ -433,9 +439,8 @@ const toggleMobileMenu = () => {
 
 // Xử lý tìm kiếm khi nhấn Enter
 const handleSearchEnter = () => {
-  if (movieStore.getMovies.length > 0) {
-    const firstMovie = movieStore.getMovies[0];
-    router.push(`/film/${firstMovie.slug}`);
+  if (searchQuery.value.trim()) {
+    router.push({ path: '/search', query: { q: searchQuery.value.trim() } });
     clearSearch();
   }
 };
